@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tunes POS Scan</string>
+    <string name="file_chooser_title">Kies bestand of maak een foto</string>
+    <string name="scan_barcode">Scan barcode</string>
+    <string name="scan_prompt">Richt op de barcode</string>
+    <string name="scan_inject_failed">Kon de scan niet in het invoerveld plaatsen</string>
+</resources>

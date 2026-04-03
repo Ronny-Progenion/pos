@@ -172,7 +172,13 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest?) {
-                request?.grant(request.resources)
+                val resources = request?.resources ?: return
+                val allowed = resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                if (allowed.isEmpty()) {
+                    request.deny()
+                    return
+                }
+                request.grant(allowed.toTypedArray())
             }
 
             override fun onShowFileChooser(

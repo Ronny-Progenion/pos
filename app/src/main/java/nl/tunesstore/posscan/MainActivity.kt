@@ -36,10 +36,16 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val PREFS_NAME = "pos_scan_prefs"
+        private const val PREF_CAMERA_ID = "preferred_scanner_camera_id"
+    }
+
     private lateinit var binding: ActivityMainBinding
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
     private var preferredScannerCameraId: Int = 0
+    private var availableCameraCount: Int = 0
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -80,7 +86,13 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         setupRefresh()
         setupScannerButton()
-        preferredScannerCameraId = resolvePreferredScannerCameraId()
+
+        availableCameraCount = try {
+            Camera.getNumberOfCameras().coerceAtLeast(1)
+        } catch (_: Exception) {
+            1
+        }
+        preferredScannerCameraId = loadPreferredCameraId()
 
         if (savedInstanceState != null) {
             binding.webView.restoreState(savedInstanceState)
@@ -110,6 +122,26 @@ class MainActivity : AppCompatActivity() {
 
             barcodeScanLauncher.launch(options)
         }
+
+        binding.btnScan.setOnLongClickListener {
+            cycleScannerCamera()
+            true
+        }
+    }
+
+    private fun cycleScannerCamera() {
+        if (availableCameraCount <= 1) {
+            Toast.makeText(this, "Slechts 1 camera gevonden", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        preferredScannerCameraId = (preferredScannerCameraId + 1) % availableCameraCount
+        savePreferredCameraId(preferredScannerCameraId)
+        Toast.makeText(
+            this,
+            "Scanner camera ingesteld op ID ${preferredScannerCameraId}",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun injectBarcodeInWebView(barcode: String) {
@@ -339,6 +371,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         return firstBackCamera ?: 0
+    }
+
+    private fun loadPreferredCameraId(): Int {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val stored = prefs.getInt(PREF_CAMERA_ID, -1)
+        if (stored in 0 until availableCameraCount) {
+            return stored
+        }
+
+        val resolved = resolvePreferredScannerCameraId()
+        savePreferredCameraId(resolved)
+        return resolved
+    }
+
+    private fun savePreferredCameraId(cameraId: Int) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit().putInt(PREF_CAMERA_ID, cameraId).apply()
     }
 
     private fun showLoading() {

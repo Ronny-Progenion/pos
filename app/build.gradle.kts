@@ -15,9 +15,21 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
-        // Change this per environment, e.g. staging/prod.
-        buildConfigField("String", "POS_BASE_URL", "\"https://www.tunesstore.nl/pos-scan/\"")
+    flavorDimensions += "environment"
+    productFlavors {
+        create("staging") {
+            dimension = "environment"
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            buildConfigField("String", "POS_BASE_URL", "\"https://www.tunesstore.nl/pos-scan/\"")
+        }
+
+        create("production") {
+            dimension = "environment"
+            buildConfigField("String", "POS_BASE_URL", "\"https://www.tunesstore.nl/pos-scan/\"")
+        }
     }
 
     buildTypes {

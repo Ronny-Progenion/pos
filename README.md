@@ -18,8 +18,15 @@ Native Android WebView app voor handheld gebruik van de Tunes POS scan workflow.
 1. Installeer Android Studio Iguana+ of command line tools.
 2. Open map `android-app` in Android Studio.
 3. Laat Gradle sync draaien.
-4. Kies `Build > Generate Signed Bundle / APK`.
-5. Maak een `AAB` voor Play Store upload.
+4. Kies build variant:
+	- `stagingDebug` of `stagingRelease` voor `https://www.tunesstore.nl/pos-scan/`
+	- `productionDebug` of `productionRelease` voor `https://www.tunesstore.nl/pos-scan/`
+5. Voor Play Store upload: `Build > Generate Signed Bundle / APK` en gebruik `productionRelease`.
+
+## Build via CLI
+- Debug staging APK: `./gradlew :app:assembleStagingDebug`
+- Debug productie APK: `./gradlew :app:assembleProductionDebug`
+- Productie AAB: `./gradlew :app:bundleProductionRelease`
 
 ## Play Store checklist
 - Privacy policy URL toevoegen in Play Console.
@@ -27,5 +34,5 @@ Native Android WebView app voor handheld gebruik van de Tunes POS scan workflow.
 - Test op handheld scanner device (camera + scanner keyboard input).
 - Controleer permissie-melding voor camera op eerste gebruik.
 
-## Tip voor productie
-- Maak een extra build flavor voor staging URL en productie URL.
+## Tip
+- Gebruik `productionDebug` voor dagelijkse tests op scanner hardware.

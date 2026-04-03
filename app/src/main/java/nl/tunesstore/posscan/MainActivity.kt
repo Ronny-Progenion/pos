@@ -2,6 +2,7 @@ package nl.tunesstore.posscan
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.hardware.Camera
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -9,7 +10,9 @@ import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -94,6 +97,8 @@ class MainActivity : AppCompatActivity() {
                                 setBeepEnabled(false)
                                 setOrientationLocked(true)
                                 setBarcodeImageEnabled(false)
+                    // Force scanner/back camera instead of selfie camera.
+                    setCameraId(0)
                         }
 
                         barcodeScanLauncher.launch(options)
@@ -150,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         webView.settings.loadWithOverviewMode = true
         webView.settings.builtInZoomControls = false
         webView.settings.displayZoomControls = false
+        webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -167,6 +173,24 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.swipeRefresh.isRefreshing = false
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    binding.swipeRefresh.isRefreshing = false
+                    val message = error?.description?.toString()?.trim().orEmpty()
+                    val text = if (message.isNotEmpty()) {
+                        "Pagina kan niet laden: $message"
+                    } else {
+                        "Pagina kan niet laden. Controleer internet en URL."
+                    }
+                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -193,6 +217,10 @@ class MainActivity : AppCompatActivity() {
                 val imageUri = createImageUri()
                 cameraImageUri = imageUri
                 captureIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, imageUri)
+                // Hint camera apps to use the back/scanner side camera.
+                captureIntent.putExtra("android.intent.extras.CAMERA_FACING", Camera.CameraInfo.CAMERA_FACING_BACK)
+                captureIntent.putExtra("android.intent.extra.USE_FRONT_CAMERA", false)
+                captureIntent.putExtra("camerafacing", "back")
                 captureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 captureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 

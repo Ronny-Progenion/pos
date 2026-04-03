@@ -3,11 +3,14 @@ package nl.tunesstore.posscan
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.hardware.Camera
+import android.net.http.SslError
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.view.View
 import android.view.WindowManager
 import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -36,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
+    private var preferredScannerCameraId: Int = 0
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -72,9 +76,11 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         enableImmersiveMode()
+        setupErrorActions()
         setupWebView()
         setupRefresh()
         setupScannerButton()
+        preferredScannerCameraId = resolvePreferredScannerCameraId()
 
         if (savedInstanceState != null) {
             binding.webView.restoreState(savedInstanceState)
@@ -85,28 +91,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRefresh() {
         binding.swipeRefresh.setOnRefreshListener {
+            hideError()
+            showLoading()
             binding.webView.reload()
         }
     }
 
-        private fun setupScannerButton() {
-                binding.btnScan.setOnClickListener {
-                        val options = ScanOptions().apply {
-                                setDesiredBarcodeFormats(ScanOptions.PRODUCT_CODE_TYPES)
-                                setPrompt(getString(R.string.scan_prompt))
-                                setBeepEnabled(false)
-                                setOrientationLocked(true)
-                                setBarcodeImageEnabled(false)
-                    // Force scanner/back camera instead of selfie camera.
-                    setCameraId(0)
-                        }
+    private fun setupScannerButton() {
+        binding.btnScan.setOnClickListener {
+            val options = ScanOptions().apply {
+                setDesiredBarcodeFormats(ScanOptions.PRODUCT_CODE_TYPES)
+                setPrompt(getString(R.string.scan_prompt))
+                setBeepEnabled(false)
+                setOrientationLocked(true)
+                setBarcodeImageEnabled(false)
+                setCameraId(preferredScannerCameraId)
+            }
 
-                        barcodeScanLauncher.launch(options)
-                }
+            barcodeScanLauncher.launch(options)
         }
+    }
 
-        private fun injectBarcodeInWebView(barcode: String) {
-                val js = """
+    private fun injectBarcodeInWebView(barcode: String) {
+        val js = """
                         (function(code){
                             var ids = ['eanInput', 'inp-scan', 'inp-cart'];
                             var el = document.activeElement;
@@ -136,12 +143,25 @@ class MainActivity : AppCompatActivity() {
                         })(%s);
                 """.trimIndent().format(JSONObject.quote(barcode))
 
-                binding.webView.evaluateJavascript(js) { result ->
-                        if (result != "true") {
-                                Toast.makeText(this, getString(R.string.scan_inject_failed), Toast.LENGTH_SHORT).show()
-                        }
-                }
+        binding.webView.evaluateJavascript(js) { result ->
+            if (result != "true") {
+                Toast.makeText(this, getString(R.string.scan_inject_failed), Toast.LENGTH_SHORT).show()
+            }
         }
+    }
+
+    private fun setupErrorActions() {
+        binding.btnRetry.setOnClickListener {
+            hideError()
+            showLoading()
+            binding.webView.reload()
+        }
+
+        binding.btnOpenInBrowser.setOnClickListener {
+            val currentUrl = binding.webView.url ?: BuildConfig.POS_BASE_URL
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
+        }
+    }
 
     private fun setupWebView() {
         val webView = binding.webView
@@ -171,8 +191,37 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                showLoading()
+                hideError()
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 binding.swipeRefresh.isRefreshing = false
+                hideLoading()
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true) {
+                    val code = errorResponse?.statusCode
+                    showError("HTTP fout ${code ?: "onbekend"}")
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                super.onReceivedSslError(view, handler, error)
+                handler?.cancel()
+                showError("SSL fout. Controleer certificaat of datum/tijd van het toestel.")
             }
 
             override fun onReceivedError(
@@ -184,11 +233,8 @@ class MainActivity : AppCompatActivity() {
                 if (request?.isForMainFrame == true) {
                     binding.swipeRefresh.isRefreshing = false
                     val message = error?.description?.toString()?.trim().orEmpty()
-                    val text = if (message.isNotEmpty()) {
-                        "Pagina kan niet laden: $message"
-                    } else {
-                        "Pagina kan niet laden. Controleer internet en URL."
-                    }
+                    val text = if (message.isNotEmpty()) message else getString(R.string.generic_load_error)
+                    showError(text)
                     Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
                 }
             }
@@ -217,10 +263,10 @@ class MainActivity : AppCompatActivity() {
                 val imageUri = createImageUri()
                 cameraImageUri = imageUri
                 captureIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, imageUri)
-                // Hint camera apps to use the back/scanner side camera.
-                captureIntent.putExtra("android.intent.extras.CAMERA_FACING", Camera.CameraInfo.CAMERA_FACING_BACK)
-                captureIntent.putExtra("android.intent.extra.USE_FRONT_CAMERA", false)
-                captureIntent.putExtra("camerafacing", "back")
+                // Hint camera apps to use front/scanner side camera.
+                captureIntent.putExtra("android.intent.extras.CAMERA_FACING", Camera.CameraInfo.CAMERA_FACING_FRONT)
+                captureIntent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+                captureIntent.putExtra("camerafacing", "front")
                 captureIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 captureIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
@@ -261,6 +307,56 @@ class MainActivity : AppCompatActivity() {
             "${BuildConfig.APPLICATION_ID}.fileprovider",
             imageFile
         )
+    }
+
+    private fun resolvePreferredScannerCameraId(): Int {
+        val cameraCount = try {
+            Camera.getNumberOfCameras()
+        } catch (_: Exception) {
+            return 0
+        }
+
+        if (cameraCount <= 0) {
+            return 0
+        }
+
+        var firstBackCamera: Int? = null
+        for (cameraId in 0 until cameraCount) {
+            val cameraInfo = Camera.CameraInfo()
+            try {
+                Camera.getCameraInfo(cameraId, cameraInfo)
+            } catch (_: Exception) {
+                continue
+            }
+
+            if (cameraInfo.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+                return cameraId
+            }
+
+            if (firstBackCamera == null && cameraInfo.facing == Camera.CameraInfo.CAMERA_FACING_BACK) {
+                firstBackCamera = cameraId
+            }
+        }
+
+        return firstBackCamera ?: 0
+    }
+
+    private fun showLoading() {
+        binding.loadingOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideLoading() {
+        binding.loadingOverlay.visibility = View.GONE
+    }
+
+    private fun showError(message: String) {
+        hideLoading()
+        binding.errorMessage.text = message
+        binding.errorCard.visibility = View.VISIBLE
+    }
+
+    private fun hideError() {
+        binding.errorCard.visibility = View.GONE
     }
 
     private fun enableImmersiveMode() {

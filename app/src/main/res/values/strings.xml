@@ -5,4 +5,9 @@
     <string name="scan_barcode">Scan barcode</string>
     <string name="scan_prompt">Richt op de barcode</string>
     <string name="scan_inject_failed">Kon de scan niet in het invoerveld plaatsen</string>
+    <string name="loading_page">Pagina laden...</string>
+    <string name="page_error_title">Kan pagina niet laden</string>
+    <string name="retry">Opnieuw proberen</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="generic_load_error">Controleer internetverbinding en probeer opnieuw.</string>
 </resources>

@@ -19,9 +19,19 @@ Native Android WebView app voor handheld gebruik van de Tunes POS scan workflow.
 2. Open map `android-app` in Android Studio.
 3. Laat Gradle sync draaien.
 4. Kies build variant:
+	- `productionDebug` (aanbevolen voor dagelijks testen) of `productionRelease` voor `https://www.tunesstore.nl/pos-scan/`
 	- `stagingDebug` of `stagingRelease` voor `https://www.tunesstore.nl/pos-scan/`
-	- `productionDebug` of `productionRelease` voor `https://www.tunesstore.nl/pos-scan/`
 5. Voor Play Store upload: `Build > Generate Signed Bundle / APK` en gebruik `productionRelease`.
+
+## Snelle test op scanner (aanbevolen)
+1. Verbind scanner via USB en zet `USB debugging` aan.
+2. In Android Studio: open `Build Variants` en kies `productionDebug` voor module `app`.
+3. Klik `Run 'app'` en kies je scanner device.
+4. Controleer na opstarten:
+	- POS pagina opent op `https://www.tunesstore.nl/pos-scan/`
+	- camera permissie verschijnt alleen bij camera gebruik
+	- barcode scan input komt direct in het actieve veld
+5. Bij een oude app op het device: verwijder de app en run opnieuw.
 
 ## Build via CLI
 - Debug staging APK: `./gradlew :app:assembleStagingDebug`
